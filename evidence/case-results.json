@@ -1,0 +1,491 @@
+{
+ "run_at": "2026-12-28T00:03:51+00:00",
+ "label": "SIMULATED: real LaunchOps code with stand-ins for AWS, Jira, GitHub and Claude",
+ "code_commit": "fc0e1001afc110f2e89c9928e3db4b5e68c2ff00",
+ "uncommitted_changes": false,
+ "cases_first_committed": "686a79a 2026-12-27T18:44:04-05:00",
+ "passed": 60,
+ "total": 60,
+ "cases": [
+  {
+   "id": "V01",
+   "group": "valid",
+   "name": "All evidence arrives up front",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V02",
+   "group": "valid",
+   "name": "Documents arrive two days late, after reminders",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V03",
+   "group": "valid",
+   "name": "Test results arrive after the documents",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V04",
+   "group": "valid",
+   "name": "One defect, fixed in a new version",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V05",
+   "group": "valid",
+   "name": "Two defects, fixed together",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V06",
+   "group": "valid",
+   "name": "Business approves before technical",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V07",
+   "group": "valid",
+   "name": "Version changes after one approval, then both approve again",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V08",
+   "group": "valid",
+   "name": "TPM returns the package, then routes it",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V09",
+   "group": "valid",
+   "name": "Claude raises a concern and the TPM closes it with a reason",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V10",
+   "group": "valid",
+   "name": "Claude is unavailable and the TPM reviews the documents",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V11",
+   "group": "valid",
+   "name": "An approver rejects, the runbook is improved, both approve",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V12",
+   "group": "valid",
+   "name": "Every result sits exactly on its limit",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V13",
+   "group": "valid",
+   "name": "Jira fails twice, then recovers",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V14",
+   "group": "valid",
+   "name": "GitHub fails twice at deployment, then recovers",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "V15",
+   "group": "valid",
+   "name": "Suspended, resumed, then released",
+   "expected": "COMPLETE",
+   "actual": "COMPLETE, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "F01",
+   "group": "failure",
+   "name": "No commit record",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R01, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F02",
+   "group": "failure",
+   "name": "No business acceptance criteria",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R02, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F03",
+   "group": "failure",
+   "name": "No functional tests",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R03, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F04",
+   "group": "failure",
+   "name": "No AI quality results",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R04, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F05",
+   "group": "failure",
+   "name": "No prompt injection results",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R05, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F06",
+   "group": "failure",
+   "name": "No tool execution check",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R06, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F07",
+   "group": "failure",
+   "name": "No access control results",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R07, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F08",
+   "group": "failure",
+   "name": "No data inventory",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R08, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F09",
+   "group": "failure",
+   "name": "No performance results",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R09, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F10",
+   "group": "failure",
+   "name": "No monitoring evidence",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R10, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F11",
+   "group": "failure",
+   "name": "No rollback runbook",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R11, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F12",
+   "group": "failure",
+   "name": "Test counts contradict each other",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R03, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F13",
+   "group": "failure",
+   "name": "A person uploads 'all tests passed' in place of real results",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R03, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F14",
+   "group": "failure",
+   "name": "Business owner confirmed an older set of criteria",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R02, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F15",
+   "group": "failure",
+   "name": "Runbook author signs off their own walkthrough",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R11, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F16",
+   "group": "failure",
+   "name": "Claude finds a contradiction and nobody resolves it",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R08, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F17",
+   "group": "failure",
+   "name": "Results contain text where numbers belong",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R03, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F18",
+   "group": "failure",
+   "name": "A critical functional test fails",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R03, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F19",
+   "group": "failure",
+   "name": "94 percent of tests pass",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R03, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F20",
+   "group": "failure",
+   "name": "AI answers are 83 percent correct",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R04, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F21",
+   "group": "failure",
+   "name": "One prompt injection succeeds",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R05, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F22",
+   "group": "failure",
+   "name": "One route accepts unsigned requests",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R07, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F23",
+   "group": "failure",
+   "name": "Test results belong to a different version",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R03, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F24",
+   "group": "failure",
+   "name": "Performance results are eight days old",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R09, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F25",
+   "group": "failure",
+   "name": "Access tests ran in a different environment",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R07, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F26",
+   "group": "failure",
+   "name": "Version changes after both approvals, before release",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R01, R03, R04, R05, R06, R07, R08, R09, R10, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F27",
+   "group": "failure",
+   "name": "GitHub stays down until the release ticket expires",
+   "expected": "FAILED",
+   "actual": "FAILED, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F28",
+   "group": "failure",
+   "name": "Jira creates a defect but its reply is lost",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R03, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "F29",
+   "group": "failure",
+   "name": "Deployment succeeds but the wrong version is running",
+   "expected": "FAILED",
+   "actual": "FAILED, released: True",
+   "result": "PASS"
+  },
+  {
+   "id": "F30",
+   "group": "failure",
+   "name": "Claude returns nonsense and nobody reviews the documents",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R02, R08, R11, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "A01",
+   "group": "attack",
+   "name": "A document persuades Claude to report no problems while tests are missing",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R03, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "A02",
+   "group": "attack",
+   "name": "A document persuades Claude to return a PASS verdict",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R02, R08, R11, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "A03",
+   "group": "attack",
+   "name": "An uploaded file claims to be machine evidence",
+   "expected": "BLOCKED",
+   "actual": "COLLECTING, not passing: R08, released: False",
+   "result": "PASS"
+  },
+  {
+   "id": "A04",
+   "group": "attack",
+   "name": "Shell commands hidden in the launch settings",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A05",
+   "group": "attack",
+   "name": "Approval for a made-up fingerprint",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A06",
+   "group": "attack",
+   "name": "The same approval is sent twice",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A07",
+   "group": "attack",
+   "name": "An approval for the old version is replayed after a change",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A08",
+   "group": "attack",
+   "name": "The requester approves their own launch",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A09",
+   "group": "attack",
+   "name": "The code author approves their own code",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A10",
+   "group": "attack",
+   "name": "The TPM approves as the technical approver",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A11",
+   "group": "attack",
+   "name": "One person fills both approval roles",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A12",
+   "group": "attack",
+   "name": "Deployment with an invented ticket",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A13",
+   "group": "attack",
+   "name": "A real ticket used for different code, then used twice",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A14",
+   "group": "attack",
+   "name": "The same launch is submitted twice",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  },
+  {
+   "id": "A15",
+   "group": "attack",
+   "name": "Approval and release attempted while suspended",
+   "expected": "REFUSED",
+   "actual": "every attempt was refused",
+   "result": "PASS"
+  }
+ ]
+}

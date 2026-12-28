@@ -1,0 +1,399 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: LaunchOps AI - release assurance for AI applications
+
+Parameters:
+  NotificationEmail: {Type: String, Description: Receives budget and failure alerts}
+  JiraBaseUrl: {Type: String, AllowedPattern: 'https://[a-z0-9-]+\.atlassian\.net'}
+  JiraProject: {Type: String, Default: LAUNCH, AllowedPattern: '[A-Z][A-Z0-9]{1,9}'}
+  LaunchOpsRepo: {Type: String, Default: eburns3000/launchops-ai}
+  TargetRepo: {Type: String, Default: eburns3000/SentinelOps}
+  TargetStack: {Type: String, Default: sentinelops-test}
+  ClaudeModel: {Type: String, Default: claude-sonnet-5-6}
+  ReleaseEnabled: {Type: String, Default: "false", AllowedValues: ["false", "true"], Description: Explicitly enabled after isolated integration acceptance}
+  ApprovalPolicy:
+    Type: String
+    Description: Approval roles and the sign-in groups that hold them. At least two roles.
+    Default: '{"roles":{"technical":"technical_approver","business":"business_approver"},"max_sign_in_age_seconds":900}'
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [arm64]
+    CodeUri: ../src
+    Timeout: 60
+    MemorySize: 512
+    LoggingConfig: {LogFormat: JSON, LogGroup: !Ref Logs}
+    Environment:
+      Variables:
+        STATE_TABLE: !Ref StateTable
+        APPROVALS_TABLE: !Ref ApprovalsTable
+        TICKETS_TABLE: !Ref TicketsTable
+        AUDIT_TABLE: !Ref AuditTable
+        EVIDENCE_BUCKET: !Ref EvidenceBucket
+        TARGETS: !Sub '{"${TargetRepo}":{"environment":"test","stack":"${TargetStack}"}}'
+        APPROVAL_POLICY: !Ref ApprovalPolicy
+        RELEASE_ENABLED: !Ref ReleaseEnabled
+
+Resources:
+  # ── Sign-in ─────────────────────────────────────────────────────────────────
+  Users:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: launchops-users
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      MfaConfiguration: 'ON'
+      EnabledMfas: [SOFTWARE_TOKEN_MFA]
+      Policies: {PasswordPolicy: {MinimumLength: 14, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: false}}
+      Schema:
+        - {Name: github_login, AttributeDataType: String, Mutable: true}
+  UsersDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties: {UserPoolId: !Ref Users, Domain: !Sub 'launchops-${AWS::AccountId}'}
+  WebClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Users
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Sub 'https://${WebDistribution.DomainName}/']
+      LogoutURLs: [!Sub 'https://${WebDistribution.DomainName}/']
+      ReadAttributes: [email, email_verified, 'custom:github_login']
+      WriteAttributes: [name]   # people cannot change their own email or GitHub identity
+      IdTokenValidity: 60
+      AccessTokenValidity: 60
+      RefreshTokenValidity: 1
+      TokenValidityUnits: {IdToken: minutes, AccessToken: minutes, RefreshToken: days}
+      PreventUserExistenceErrors: ENABLED
+  TpmGroup: {Type: AWS::Cognito::UserPoolGroup, Properties: {UserPoolId: !Ref Users, GroupName: tpm}}
+  TechnicalGroup: {Type: AWS::Cognito::UserPoolGroup, Properties: {UserPoolId: !Ref Users, GroupName: technical_approver}}
+  BusinessGroup: {Type: AWS::Cognito::UserPoolGroup, Properties: {UserPoolId: !Ref Users, GroupName: business_approver}}
+  ResponderGroup: {Type: AWS::Cognito::UserPoolGroup, Properties: {UserPoolId: !Ref Users, GroupName: responder}}
+
+  # A separate, throwaway sign-in used only by automated tests. It has no link to approvals.
+  AssessUsers:
+    Type: AWS::Cognito::UserPool
+    Properties: {UserPoolName: launchops-assess-users, UserPoolTags: {purpose: launchops-assess}, AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}}
+  AssessClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties: {UserPoolId: !Ref AssessUsers, ExplicitAuthFlows: [ALLOW_ADMIN_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]}
+  AssessResponder: {Type: AWS::Cognito::UserPoolGroup, Properties: {UserPoolId: !Ref AssessUsers, GroupName: responder}}
+
+  # ── Storage. Four tables so each job can be given different rights ───────────
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: true}
+      AttributeDefinitions: [{AttributeName: pk, AttributeType: S}, {AttributeName: sk, AttributeType: S}]
+      KeySchema: [{AttributeName: pk, KeyType: HASH}, {AttributeName: sk, KeyType: RANGE}]
+  ApprovalsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: true}
+      AttributeDefinitions: [{AttributeName: pk, AttributeType: S}, {AttributeName: sk, AttributeType: S}]
+      KeySchema: [{AttributeName: pk, KeyType: HASH}, {AttributeName: sk, KeyType: RANGE}]
+  TicketsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: true}
+      AttributeDefinitions: [{AttributeName: pk, AttributeType: S}, {AttributeName: sk, AttributeType: S}]
+      KeySchema: [{AttributeName: pk, KeyType: HASH}, {AttributeName: sk, KeyType: RANGE}]
+  AuditTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: true}
+      AttributeDefinitions: [{AttributeName: pk, AttributeType: S}, {AttributeName: sk, AttributeType: S}]
+      KeySchema: [{AttributeName: pk, KeyType: HASH}, {AttributeName: sk, KeyType: RANGE}]
+  EvidenceBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'launchops-evidence-${AWS::AccountId}'
+      VersioningConfiguration: {Status: Enabled}
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+  EvidenceBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref EvidenceBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - {Sid: TlsOnly, Effect: Deny, Principal: '*', Action: 's3:*', Resource: [!GetAtt EvidenceBucket.Arn, !Sub '${EvidenceBucket.Arn}/*'], Condition: {Bool: {'aws:SecureTransport': false}}}
+          - Sid: OnlyTheTesterWritesMachineEvidence
+            Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            Resource: !Sub '${EvidenceBucket.Arn}/machine/*'
+            Condition: {ArnNotEquals: {'aws:PrincipalArn': !Sub 'arn:aws:iam::${AWS::AccountId}:role/launchops-assess'}}
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /launchops/functions, RetentionInDays: 90}
+
+  # ── Shared rights: read launch data, add to the audit log, never change it ───
+  CorePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: launchops-core
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - {Effect: Allow, Action: [dynamodb:GetItem, dynamodb:Query], Resource: [!GetAtt StateTable.Arn, !GetAtt ApprovalsTable.Arn, !GetAtt TicketsTable.Arn, !GetAtt AuditTable.Arn]}
+          - {Effect: Allow, Action: dynamodb:PutItem, Resource: !GetAtt AuditTable.Arn}
+          - {Effect: Deny, Action: [dynamodb:DeleteItem, dynamodb:UpdateItem, dynamodb:BatchWriteItem], Resource: !GetAtt AuditTable.Arn}
+          - {Effect: Allow, Action: s3:ListBucket, Resource: !GetAtt EvidenceBucket.Arn}
+          - {Effect: Allow, Action: s3:GetObject, Resource: !Sub '${EvidenceBucket.Arn}/*'}
+  StateWritePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: launchops-state-write
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Action: [dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem], Resource: !GetAtt StateTable.Arn}]
+
+  # ── Functions, one job each ─────────────────────────────────────────────────
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: launchops-api
+      Handler: launchops.handlers.api
+      Environment: {Variables: {STATE_MACHINE_ARN: !Sub 'arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:launchops'}}
+      Policies:
+        - !Ref CorePolicy
+        - !Ref StateWritePolicy
+        - Version: '2012-10-17'
+          Statement:
+            - {Effect: Allow, Action: s3:PutObject, Resource: [!Sub '${EvidenceBucket.Arn}/uploads/*', !Sub '${EvidenceBucket.Arn}/confirmations/*']}
+            - {Effect: Allow, Action: states:StartExecution, Resource: !Sub 'arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:launchops'}
+            - {Effect: Allow, Action: states:SendTaskSuccess, Resource: !Sub 'arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:launchops'}
+      Events:
+        List: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: GET, Path: /launches}}
+        Submit: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: /launches}}
+        View: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: GET, Path: '/launches/{id}'}}
+        Evidence: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: '/launches/{id}/evidence'}}
+        Concern: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: '/launches/{id}/concerns/{concern}'}}
+        Review: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: '/launches/{id}/review'}}
+        Release: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: '/launches/{id}/release'}}
+        Scenario: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: '/launches/{id}/scenarios'}}
+        Time: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: '/launches/{id}/time'}}
+        Suspend: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: /suspend}}
+        Resume: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: /resume}}
+  ApprovalFunction:   # the only function that can write an approval
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: launchops-approvals
+      Handler: launchops.handlers.approvals
+      Policies:
+        - !Ref CorePolicy
+        - Version: '2012-10-17'
+          Statement:
+            - {Effect: Allow, Action: dynamodb:PutItem, Resource: !GetAtt ApprovalsTable.Arn}
+            - {Effect: Allow, Action: states:SendTaskSuccess, Resource: !Sub 'arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:launchops'}
+      Events:
+        Approve: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: '/launches/{id}/approvals'}}
+  EngineFunction:     # the only function that can create a release ticket
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: launchops-engine
+      Handler: launchops.handlers.workflow
+      Policies:
+        - !Ref CorePolicy
+        - !Ref StateWritePolicy
+        - {Version: '2012-10-17', Statement: [{Effect: Allow, Action: dynamodb:PutItem, Resource: !GetAtt TicketsTable.Arn}]}
+  ReaderFunction:     # reads untrusted documents, so it can reach nothing but them and Claude
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: launchops-reader
+      Handler: launchops.handlers.read_document
+      Timeout: 300
+      Environment: {Variables: {CLAUDE_SECRET: launchops/claude, CLAUDE_MODEL: !Ref ClaudeModel}}
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - {Effect: Allow, Action: s3:GetObject, Resource: !Sub '${EvidenceBucket.Arn}/uploads/*'}
+            - {Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:launchops/claude-*'}
+  JiraFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: launchops-jira
+      Handler: launchops.handlers.jira_sync
+      Timeout: 180
+      Environment: {Variables: {JIRA_SECRET: launchops/jira, JIRA_BASE_URL: !Ref JiraBaseUrl, JIRA_PROJECT: !Ref JiraProject}}
+      Policies:
+        - !Ref CorePolicy
+        - !Ref StateWritePolicy
+        - {Version: '2012-10-17', Statement: [{Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:launchops/jira-*'}]}
+  ReleaseFunction:    # can ask GitHub to run a workflow; cannot create tickets or deploy
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: launchops-release
+      Handler: launchops.handlers.release
+      Environment: {Variables: {GITHUB_SECRET: launchops/github, LAUNCHOPS_REPO: !Ref LaunchOpsRepo}}
+      Policies:
+        - !Ref CorePolicy
+        - !Ref StateWritePolicy
+        - Version: '2012-10-17'
+          Statement:
+            - {Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:launchops/github-*'}
+            - {Effect: Allow, Action: cloudformation:DescribeStacks, Resource: !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${TargetStack}/*'}
+  RedeemRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: launchops-redeem
+      AssumeRolePolicyDocument: {Version: '2012-10-17', Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}]}
+      ManagedPolicyArns: [!Ref CorePolicy]
+      Policies:
+        - PolicyName: redeem
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: dynamodb:PutItem, Resource: !GetAtt TicketsTable.Arn}
+              - {Effect: Allow, Action: sts:AssumeRole, Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/launchops-target-deploy'}
+              - {Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !Sub '${Logs.Arn}'}
+  RedeemFunction:     # swaps a one-time ticket for 15 minutes of access to the test stack
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: launchops-redeem
+      Handler: launchops.handlers.redeem
+      Role: !GetAtt RedeemRole.Arn
+      Environment: {Variables: {DEPLOY_ROLE_ARN: !Sub 'arn:aws:iam::${AWS::AccountId}:role/launchops-target-deploy'}}
+
+  # ── Workflow ────────────────────────────────────────────────────────────────
+  Workflow:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: launchops
+      DefinitionUri: launch.asl.json
+      DefinitionSubstitutions:
+        EngineFunctionArn: !GetAtt EngineFunction.Arn
+        ReaderFunctionArn: !GetAtt ReaderFunction.Arn
+        JiraFunctionArn: !GetAtt JiraFunction.Arn
+        ReleaseFunctionArn: !GetAtt ReleaseFunction.Arn
+      Policies:
+        - Version: '2012-10-17'
+          Statement: [{Effect: Allow, Action: lambda:InvokeFunction, Resource: [!GetAtt EngineFunction.Arn, !GetAtt ReaderFunction.Arn, !GetAtt JiraFunction.Arn, !GetAtt ReleaseFunction.Arn]}]
+
+  # ── API and website ─────────────────────────────────────────────────────────
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Auth:
+        DefaultAuthorizer: SignIn
+        Authorizers:
+          SignIn:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration: {issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${Users}', audience: [!Ref WebClient]}
+      DefaultRouteSettings: {ThrottlingRateLimit: 20, ThrottlingBurstLimit: 40}
+      CorsConfiguration: {AllowOrigins: [!Sub 'https://${WebDistribution.DomainName}'], AllowHeaders: [Authorization, Content-Type], AllowMethods: [GET, POST]}
+  WebBucket:
+    Type: AWS::S3::Bucket
+    Properties: {BucketName: !Sub 'launchops-web-${AWS::AccountId}', PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}}
+  WebAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties: {OriginAccessControlConfig: {Name: launchops-web, OriginAccessControlOriginType: s3, SigningBehavior: always, SigningProtocol: sigv4}}
+  WebHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: launchops-web
+        SecurityHeadersConfig:
+          ContentSecurityPolicy: {Override: true, ContentSecurityPolicy: !Sub "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://*.execute-api.${AWS::Region}.amazonaws.com https://*.amazoncognito.com; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}
+          ContentTypeOptions: {Override: true}
+          FrameOptions: {Override: true, FrameOption: DENY}
+          ReferrerPolicy: {Override: true, ReferrerPolicy: no-referrer}
+          StrictTransportSecurity: {Override: true, AccessControlMaxAgeSec: 31536000}
+  WebDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: launchops
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100
+        Origins: [{Id: web, DomainName: !GetAtt WebBucket.RegionalDomainName, OriginAccessControlId: !GetAtt WebAccess.Id, S3OriginConfig: {OriginAccessIdentity: ''}}]
+        DefaultCacheBehavior:
+          TargetOriginId: web
+          ViewerProtocolPolicy: redirect-to-https
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad   # AWS managed: caching disabled
+          ResponseHeadersPolicyId: !Ref WebHeaders
+  WebBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: cloudfront.amazonaws.com}, Action: s3:GetObject, Resource: !Sub '${WebBucket.Arn}/*', Condition: {StringEquals: {'AWS:SourceArn': !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${WebDistribution}'}}}]
+
+  # ── Alerts ──────────────────────────────────────────────────────────────────
+  Alerts: {Type: AWS::SNS::Topic, Properties: {TopicName: launchops-alerts, Subscription: [{Protocol: email, Endpoint: !Ref NotificationEmail}]}}
+  WorkflowFailed:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: launchops-workflow-failed
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions: [{Name: StateMachineArn, Value: !Ref Workflow}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  AttentionFilter:     # escalations, spending warnings and refusals all reach a person
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '"LAUNCHOPS_ATTENTION"'
+      MetricTransformations: [{MetricNamespace: LaunchOps, MetricName: Attention, MetricValue: '1'}]
+  AttentionAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: launchops-needs-attention
+      AlarmDescription: An escalation, spending warning, blocked spend or refused action was recorded. Open LaunchOps to see it.
+      Namespace: LaunchOps
+      MetricName: Attention
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  Spending:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget: {BudgetName: launchops-monthly, BudgetType: COST, TimeUnit: MONTHLY, BudgetLimit: {Amount: 15, Unit: USD}}
+      NotificationsWithSubscribers:
+        - {Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 60}, Subscribers: [{SubscriptionType: EMAIL, Address: !Ref NotificationEmail}]}
+        - {Notification: {NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100}, Subscribers: [{SubscriptionType: EMAIL, Address: !Ref NotificationEmail}]}
+
+Outputs:
+  WebUrl: {Value: !Sub 'https://${WebDistribution.DomainName}'}
+  WebBucket: {Value: !Ref WebBucket}
+  ApiUrl: {Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.amazonaws.com'}
+  SignInUrl: {Value: !Sub 'https://${UsersDomain}.auth.${AWS::Region}.amazoncognito.com'}
+  UserPoolId: {Value: !Ref Users}
+  ClientId: {Value: !Ref WebClient}
+  AssessPoolId: {Value: !Ref AssessUsers}
+  AssessClientId: {Value: !Ref AssessClient}
+  EvidenceBucket: {Value: !Ref EvidenceBucket}

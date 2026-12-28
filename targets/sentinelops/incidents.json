@@ -1,0 +1,838 @@
+[
+{
+"input": {
+"title": "p99 latency climbing after release",
+"service": "checkout-api",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "p99 latency climbing after release.",
+"metrics": [
+{
+"label": "DB pool in use",
+"baseline": "18/100",
+"current": "100/100",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "HikariPool-1 connection not available, request timed out after 30000ms"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 12,
+"team": "platform",
+"environment": "production",
+"changeType": "Database pool config",
+"commit": "abc1234"
+}
+},
+"accept": [
+"connection pool",
+"pool exhaust",
+"hikari",
+"connections"
+]
+},
+{
+"input": {
+"title": "Worker restarts every few minutes",
+"service": "orders-worker",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Worker restarts every few minutes.",
+"metrics": [
+{
+"label": "Heap used",
+"baseline": "41%",
+"current": "99%",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "FATAL",
+"message": "java.lang.OutOfMemoryError: Java heap space"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 20,
+"team": "platform",
+"environment": "production",
+"changeType": "Caching change",
+"commit": "abc1234"
+}
+},
+"accept": [
+"memory",
+"heap",
+"oom"
+]
+},
+{
+"input": {
+"title": "All sign-ins failing",
+"service": "login-service",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "All sign-ins failing.",
+"metrics": [
+{
+"label": "TLS errors/min",
+"baseline": "0",
+"current": "940",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "x509: certificate has expired or is not yet valid: auth.internal"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 2000,
+"team": "platform",
+"environment": "production",
+"changeType": "None",
+"commit": "abc1234"
+}
+},
+"accept": [
+"certificate",
+"tls",
+"x509"
+]
+},
+{
+"input": {
+"title": "Search returns errors",
+"service": "search-api",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Search returns errors.",
+"metrics": [
+{
+"label": "Disk used",
+"baseline": "71%",
+"current": "100%",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "no space left on device while writing segment"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 3000,
+"team": "platform",
+"environment": "production",
+"changeType": "None",
+"commit": "abc1234"
+}
+},
+"accept": [
+"disk",
+"space",
+"storage"
+]
+},
+{
+"input": {
+"title": "Card payments declined",
+"service": "payments",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Card payments declined.",
+"metrics": [
+{
+"label": "Upstream 429s/min",
+"baseline": "0",
+"current": "610",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "WARN",
+"message": "provider returned 429 Too Many Requests"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 18,
+"team": "platform",
+"environment": "production",
+"changeType": "Retry policy change",
+"commit": "abc1234"
+}
+},
+"accept": [
+"rate limit",
+"429",
+"throttl",
+"too many requests"
+]
+},
+{
+"input": {
+"title": "Writes failing",
+"service": "inventory",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Writes failing.",
+"metrics": [
+{
+"label": "DynamoDB throttles/min",
+"baseline": "0",
+"current": "880",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "ProvisionedThroughputExceededException on table inventory"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 900,
+"team": "platform",
+"environment": "production",
+"changeType": "None",
+"commit": "abc1234"
+}
+},
+"accept": [
+"throughput",
+"throttl",
+"capacity",
+"dynamodb"
+]
+},
+{
+"input": {
+"title": "Reports time out",
+"service": "reports",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Reports time out.",
+"metrics": [
+{
+"label": "Query time",
+"baseline": "1.2s",
+"current": "58s",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "WARN",
+"message": "Seq Scan on report_rows (rows=48000000)"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 25,
+"team": "platform",
+"environment": "production",
+"changeType": "Dropped index idx_report_date",
+"commit": "abc1234"
+}
+},
+"accept": [
+"index",
+"full scan",
+"seq scan",
+"sequential"
+]
+},
+{
+"input": {
+"title": "Emails not sent",
+"service": "notifications",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Emails not sent.",
+"metrics": [
+{
+"label": "Queue depth",
+"baseline": "120",
+"current": "91000",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "AccessDeniedException: not authorized to perform sqs:ReceiveMessage"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 9,
+"team": "platform",
+"environment": "production",
+"changeType": "IAM policy update",
+"commit": "abc1234"
+}
+},
+"accept": [
+"permission",
+"iam",
+"access denied",
+"accessdenied",
+"policy"
+]
+},
+{
+"input": {
+"title": "Blank page for users",
+"service": "web-frontend",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Blank page for users.",
+"metrics": [
+{
+"label": "JS errors/min",
+"baseline": "3",
+"current": "5200",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "TypeError: Cannot read properties of undefined (reading 'plan')"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 6,
+"team": "platform",
+"environment": "production",
+"changeType": "Frontend release 4.8",
+"commit": "abc1234"
+}
+},
+"accept": [
+"frontend",
+"javascript",
+"typeerror",
+"undefined",
+"release",
+"deploy"
+]
+},
+{
+"input": {
+"title": "Requests hang",
+"service": "geo-lookup",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Requests hang.",
+"metrics": [
+{
+"label": "DNS failures/min",
+"baseline": "0",
+"current": "760",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "getaddrinfo ENOTFOUND geo.internal.example"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 14,
+"team": "platform",
+"environment": "production",
+"changeType": "DNS record cleanup",
+"commit": "abc1234"
+}
+},
+"accept": [
+"dns",
+"name resolution",
+"enotfound",
+"record"
+]
+},
+{
+"input": {
+"title": "Nightly job did not finish",
+"service": "billing-batch",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Nightly job did not finish.",
+"metrics": [
+{
+"label": "Rows locked",
+"baseline": "0",
+"current": "18200",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "deadlock detected; process 311 waits for ShareLock"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 240,
+"team": "platform",
+"environment": "production",
+"changeType": "Parallel workers raised from 2 to 16",
+"commit": "abc1234"
+}
+},
+"accept": [
+"deadlock",
+"lock",
+"concurren",
+"parallel"
+]
+},
+{
+"input": {
+"title": "Users signed out at random",
+"service": "sessions",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Users signed out at random.",
+"metrics": [
+{
+"label": "Evictions/min",
+"baseline": "0",
+"current": "14000",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "WARN",
+"message": "redis maxmemory reached, evicting keys"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 5000,
+"team": "platform",
+"environment": "production",
+"changeType": "None",
+"commit": "abc1234"
+}
+},
+"accept": [
+"evict",
+"redis",
+"memory",
+"cache"
+]
+},
+{
+"input": {
+"title": "Uploads fail",
+"service": "image-resize",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Uploads fail.",
+"metrics": [
+{
+"label": "Errors",
+"baseline": "0.1%",
+"current": "100%",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "Task timed out after 3.00 seconds"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 11,
+"team": "platform",
+"environment": "production",
+"changeType": "Lambda timeout lowered from 30 to 3",
+"commit": "abc1234"
+}
+},
+"accept": [
+"timeout",
+"timed out"
+]
+},
+{
+"input": {
+"title": "Old settings served",
+"service": "feature-flags",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Old settings served.",
+"metrics": [
+{
+"label": "Config age",
+"baseline": "30s",
+"current": "7200s",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "401 Unauthorized fetching config: token expired"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 1500,
+"team": "platform",
+"environment": "production",
+"changeType": "None",
+"commit": "abc1234"
+}
+},
+"accept": [
+"token",
+"credential",
+"expired",
+"unauthorized",
+"401"
+]
+},
+{
+"input": {
+"title": "5xx after release",
+"service": "shipping-api",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "5xx after release.",
+"metrics": [
+{
+"label": "5xx rate",
+"baseline": "0.1%",
+"current": "37%",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "column shipments.carrier_code does not exist"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 8,
+"team": "platform",
+"environment": "production",
+"changeType": "Release needing migration 0142",
+"commit": "abc1234"
+}
+},
+"accept": [
+"migration",
+"column",
+"schema"
+]
+},
+{
+"input": {
+"title": "Data is hours behind",
+"service": "stream-ingest",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Data is hours behind.",
+"metrics": [
+{
+"label": "Consumer lag",
+"baseline": "200",
+"current": "4100000",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "WARN",
+"message": "consumer group rebalancing, member heartbeat expired"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 35,
+"team": "platform",
+"environment": "production",
+"changeType": "Batch size raised to 50000",
+"commit": "abc1234"
+}
+},
+"accept": [
+"consumer",
+"rebalanc",
+"batch",
+"heartbeat"
+]
+},
+{
+"input": {
+"title": "Wrong prices shown",
+"service": "pricing",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Wrong prices shown.",
+"metrics": [
+{
+"label": "CPU",
+"baseline": "35%",
+"current": "36%",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "environment variable PRICE_TABLE is empty, using defaults"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 7,
+"team": "platform",
+"environment": "production",
+"changeType": "Config template change",
+"commit": "abc1234"
+}
+},
+"accept": [
+"environment variable",
+"config",
+"price_table"
+]
+},
+{
+"input": {
+"title": "All traffic failing in one zone",
+"service": "gateway",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "All traffic failing in one zone.",
+"metrics": [
+{
+"label": "Healthy hosts",
+"baseline": "12",
+"current": "4",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "health check failed: no route to host 10.0.3.0/24"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 5,
+"team": "platform",
+"environment": "production",
+"changeType": "Route table update",
+"commit": "abc1234"
+}
+},
+"accept": [
+"route",
+"network",
+"subnet",
+"az"
+]
+},
+{
+"input": {
+"title": "Encoding very slow",
+"service": "video-encode",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Encoding very slow.",
+"metrics": [
+{
+"label": "CPU credits",
+"baseline": "576",
+"current": "0",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "WARN",
+"message": "CPUCreditBalance is 0, instance throttled to baseline"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 4000,
+"team": "platform",
+"environment": "production",
+"changeType": "None",
+"commit": "abc1234"
+}
+},
+"accept": [
+"cpu credit",
+"burst",
+"throttl",
+"credit"
+]
+},
+{
+"input": {
+"title": "Log writes rejected",
+"service": "audit-log",
+"severity": "high",
+"region": "us-east-1",
+"environment": "production",
+"assignedTeam": "platform",
+"summary": "Log writes rejected.",
+"metrics": [
+{
+"label": "Rejected/min",
+"baseline": "0",
+"current": "2300",
+"trend": "up",
+"severity": "critical"
+}
+],
+"logs": [
+{
+"ts": "10:02:11",
+"level": "ERROR",
+"message": "KMS KeyDisabledException: key is disabled"
+}
+],
+"deployment": {
+"version": "v1",
+"deployedAt": "2027-01-01T10:00:00Z",
+"minutesBefore": 16,
+"team": "platform",
+"environment": "production",
+"changeType": "Key rotation cleanup",
+"commit": "abc1234"
+}
+},
+"accept": [
+"kms",
+"key",
+"encrypt"
+]
+}
+]

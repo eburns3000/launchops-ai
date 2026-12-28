@@ -1,0 +1,4 @@
+boto3==1.45.8
+moto[dynamodb,s3,ssm,stepfunctions,secretsmanager,iam,server]==5.2.7
+pytest
+cfn-lint

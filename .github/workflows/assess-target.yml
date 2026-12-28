@@ -1,0 +1,98 @@
+name: Assess a candidate
+run-name: 'Assess ${{ inputs.launch_id }} ${{ inputs.commit }}'
+on:
+  workflow_dispatch:
+    inputs:
+      launch_id: {required: true, type: string}
+      repo: {required: true, type: string}
+      commit: {required: true, type: string}
+permissions: {contents: read, id-token: write}
+concurrency: assess-target
+jobs:
+  build:   # runs the candidate's own build tools, so it gets no AWS access and shares no machine with the next job
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {contents: read}
+    env: {LAUNCH: '${{ inputs.launch_id }}', TARGET: '${{ inputs.repo }}', COMMIT: '${{ inputs.commit }}'}
+    steps:
+      - name: Check the inputs
+        run: |
+          [[ "$LAUNCH" =~ ^L[0-9a-f]{12}$ && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$TARGET" == "eburns3000/SentinelOps" ]]
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {repository: eburns3000/SentinelOps, ref: '${{ inputs.commit }}', path: target, persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: {node-version: 22}
+      - run: |
+          [[ "$(git -C target rev-parse HEAD)" == "$COMMIT" ]]
+          cd target/backend && npm ci --ignore-scripts && npx tsc && npm prune --omit=dev --ignore-scripts
+          tar -czf /tmp/backend.tgz package.json dist node_modules
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: {name: backend, path: /tmp/backend.tgz, retention-days: 1}
+  assess:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: assess
+    env: {LAUNCH: '${{ inputs.launch_id }}', TARGET: '${{ inputs.repo }}', COMMIT: '${{ inputs.commit }}', ACCOUNT: '${{ vars.AWS_ACCOUNT_ID }}', AWS_REGION: us-east-1, AWS_PAGER: '', STACK: sentinelops-assess}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {path: ops, persist-credentials: false}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {repository: eburns3000/SentinelOps, ref: '${{ inputs.commit }}', path: target, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with: {name: backend, path: /tmp/built}
+      - name: Put the built files beside the approved source
+        run: |
+          [[ "$(git -C target rev-parse HEAD)" == "$COMMIT" ]]
+          rm -rf target/backend/dist target/backend/node_modules
+          python3 -c 'import tarfile; t=tarfile.open("/tmp/built/backend.tgz"); t.extractall("target/backend", filter="data")'
+      - name: Record who wrote the code
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          # everyone with a commit since main, plus the owner; an unknown author is kept as unknown, never dropped
+          { echo '{"commits":[]}'; gh api "repos/$TARGET/compare/main...$COMMIT"; gh api "repos/$TARGET/commits/$COMMIT" --jq '{commits:[.]}'; } | jq -s --arg c "$COMMIT" --arg r "$TARGET" \
+            '{requirement:"R01",kind:"github_commit",data:{commit:$c,exists:true,repo:$r,environment:"test",authors:([.[].commits[]?|(.author.login // ("unknown:"+.commit.author.email)),(.committer.login // "unknown")]+[$r|split("/")[0]]|unique)}}' > evidence/R01-github_commit.json
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with: {role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/launchops-assess', aws-region: us-east-1, role-duration-seconds: 3600}
+      - name: Deploy a throwaway copy and test it
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name launchops --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          POOL=$(out AssessPoolId); CLIENT=$(out AssessClientId); BUCKET=$(out EvidenceBucket)
+          ISSUER="https://cognito-idp.$AWS_REGION.amazonaws.com/$POOL"
+          KEY="launchops-sentinelops-test-anthropic-api-key"
+          BOUNDARY="arn:aws:iam::$ACCOUNT:policy/launchops-target-boundary"
+          ARTIFACT=$(sha256sum /tmp/built/backend.tgz | cut -d' ' -f1)
+          CONFIG=$(printf '{}' | sha256sum | cut -d' ' -f1)
+          CONTRACT=$(jq -cnS --arg issuer "$ISSUER" --arg client "$CLIENT" --arg key "$KEY" --arg boundary "$BOUNDARY" '{stage:"staging",issuer:$issuer,audience:$client,key_parameter:$key,boundary:$boundary}' | sha256sum | cut -d' ' -f1)
+          aws s3 cp --quiet /tmp/built/backend.tgz "s3://launchops-artifacts-$ACCOUNT/assess/$LAUNCH/$COMMIT/$ARTIFACT.tgz"
+          aws cloudformation package --template-file target/template.yaml --s3-bucket "launchops-artifacts-$ACCOUNT" --s3-prefix assess --output-template-file /tmp/p.yaml >/dev/null
+          aws cloudformation deploy --stack-name "${STACK}" --template-file /tmp/p.yaml --capabilities CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND --role-arn "arn:aws:iam::$ACCOUNT:role/launchops-target-exec" \
+            --parameter-overrides Stage=staging "NamePrefix=${STACK}" "JwtIssuer=$ISSUER" "JwtAudience=$CLIENT" "CommitSha=$COMMIT" "AnthropicKeyParameter=$KEY" "PermissionsBoundaryArn=$BOUNDARY"
+          URL=$(aws cloudformation describe-stacks --stack-name "${STACK}" --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+          token() {
+            local u="$1-$GITHUB_RUN_ID" p; p="Aa1-$(openssl rand -hex 16)"; echo "::add-mask::$p" >&2
+            aws cognito-idp admin-create-user --user-pool-id "$POOL" --username "$u" --message-action SUPPRESS >/dev/null
+            aws cognito-idp admin-set-user-password --user-pool-id "$POOL" --username "$u" --password "$p" --permanent
+            [[ $1 == responder ]] && aws cognito-idp admin-add-user-to-group --user-pool-id "$POOL" --username "$u" --group-name responder
+            aws cognito-idp admin-initiate-auth --user-pool-id "$POOL" --client-id "$CLIENT" --auth-flow ADMIN_USER_PASSWORD_AUTH --auth-parameters "USERNAME=$u,PASSWORD=$p" --query AuthenticationResult.IdToken --output text
+          }
+          TOKEN_RESPONDER=$(token responder); echo "::add-mask::$TOKEN_RESPONDER"; TOKEN_NO_ROLE=$(token norole); echo "::add-mask::$TOKEN_NO_ROLE"; export TOKEN_RESPONDER TOKEN_NO_ROLE
+          SINCE=$(date -u +%FT%TZ)
+          aws cloudwatch set-alarm-state --alarm-name "${STACK}-errors" --state-value ALARM --state-reason "LaunchOps test of the alarm" || true
+          sleep 20
+          FIRED=$(aws cloudwatch describe-alarm-history --alarm-name "${STACK}-errors" --history-item-type StateUpdate --start-date "$SINCE" --query "length(AlarmHistoryItems[?contains(HistorySummary,'to ALARM')])" --output text || echo 0)
+          [[ "$FIRED" -ge 1 ]] && export TEST_ALARM_FIRED=yes
+          status=0
+          python3 ops/targets/sentinelops/assess.py --repo target --commit "$COMMIT" --url "$URL" --environment test --claude real --artifact-sha256 "$ARTIFACT" --config-sha256 "$CONFIG" --deployment-contract-sha256 "$CONTRACT" --out evidence || status=$?
+          for f in evidence/*.json; do   # evidence is sent even when testing stopped early; whatever is absent counts as missing
+            r=$(jq -r .requirement "$f"); jq --arg t "$(date -u +%FT%T.%6N+00:00)" --arg by "github-run-$GITHUB_RUN_ID" --arg a "$ARTIFACT" --arg c "$CONFIG" --arg d "$CONTRACT" '.data += {artifact_sha256:$a, config_sha256:$c, deployment_contract_sha256:$d} | . + {submitted_by:$by, submitted_at:$t}' "$f" > /tmp/e.json
+            aws s3 cp --quiet /tmp/e.json "s3://$BUCKET/machine/$LAUNCH/$r/$(date -u +%Y%m%dT%H%M%S%6N)-$GITHUB_RUN_ID.json"
+          done
+          for u in responder norole; do aws cognito-idp admin-delete-user --user-pool-id "$POOL" --username "$u-$GITHUB_RUN_ID" || true; done
+          exit "$status"
+      - name: Remove the throwaway copy
+        if: always()
+        run: aws cloudformation delete-stack --stack-name "${STACK}" --role-arn "arn:aws:iam::$ACCOUNT:role/launchops-target-exec" || true

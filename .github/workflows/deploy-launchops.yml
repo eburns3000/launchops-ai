@@ -1,0 +1,36 @@
+name: Deploy LaunchOps
+on:
+  workflow_dispatch:
+    inputs:
+      enable_test_release: {description: "Enable test-only deployment after documented integration acceptance", type: boolean, default: false}
+permissions: {contents: read, id-token: write}
+concurrency: deploy-launchops
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: launchops
+    env: {ACCOUNT: '${{ vars.AWS_ACCOUNT_ID }}', AWS_REGION: us-east-1, AWS_PAGER: ''}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: '3.13'}
+      - run: pip install -q -r requirements-dev.txt && python -m pytest -q
+      - run: find . -name __pycache__ -prune -exec rm -rf {} +
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with: {role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/launchops-ci', aws-region: us-east-1}
+      - name: Deploy
+        env: {EMAIL: '${{ secrets.NOTIFICATION_EMAIL }}', JIRA: '${{ vars.JIRA_BASE_URL }}', ENABLE_RELEASE: '${{ inputs.enable_test_release }}'}
+        run: |
+          aws cloudformation package --template-file infra/template.yaml --s3-bucket "launchops-artifacts-$ACCOUNT" --s3-prefix launchops --output-template-file /tmp/packaged.yaml >/dev/null
+          aws cloudformation deploy --stack-name launchops --template-file /tmp/packaged.yaml --s3-bucket "launchops-artifacts-$ACCOUNT" --s3-prefix launchops \
+            --capabilities CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND --role-arn "arn:aws:iam::$ACCOUNT:role/launchops-ci-exec" --no-fail-on-empty-changeset \
+            --parameter-overrides "NotificationEmail=$EMAIL" "JiraBaseUrl=$JIRA" "LaunchOpsRepo=$GITHUB_REPOSITORY" "ReleaseEnabled=$ENABLE_RELEASE"
+      - name: Publish the website
+        run: |
+          aws cloudformation describe-stacks --stack-name launchops --query 'Stacks[0].Outputs' > /tmp/out.json
+          get() { jq -r --arg k "$1" '.[] | select(.OutputKey==$k).OutputValue' /tmp/out.json; }
+          jq -n --arg api "$(get ApiUrl)" --arg signIn "$(get SignInUrl)" --arg clientId "$(get ClientId)" --arg issuer "https://cognito-idp.$AWS_REGION.amazonaws.com/$(get UserPoolId)" '{api:$api,signIn:$signIn,clientId:$clientId,issuer:$issuer}' > web/config.json
+          aws s3 cp web "s3://$(get WebBucket)" --recursive
+          echo "LaunchOps is at $(get WebUrl)" >> "$GITHUB_STEP_SUMMARY"

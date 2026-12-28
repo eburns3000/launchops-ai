@@ -1,0 +1,101 @@
+{
+  "Comment": "LaunchOps launch workflow. Tick decides the next step from stored facts; every action returns to Tick.",
+  "StartAt": "Tick",
+  "States": {
+    "Tick": {
+      "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke", "OutputPath": "$.Payload",
+      "Parameters": {"FunctionName": "${EngineFunctionArn}", "Payload": {"step": "tick", "launch_id.$": "$$.Execution.Input.launch_id"}},
+      "Retry": [{"ErrorEquals": ["States.ALL"], "IntervalSeconds": 5, "MaxAttempts": 4, "BackoffRate": 2}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "TickProblem"}],
+      "Next": "Choose"
+    },
+    "Choose": {
+      "Type": "Choice",
+      "Choices": [
+        {"Variable": "$.next", "StringEquals": "TICK", "Next": "Tick"},
+        {"Variable": "$.next", "StringEquals": "WAIT", "Next": "WaitForChange"},
+        {"Variable": "$.next", "StringEquals": "ASSESS", "Next": "StartAssessment"},
+        {"Variable": "$.next", "StringEquals": "READ", "Next": "ReadDocuments"},
+        {"Variable": "$.next", "StringEquals": "SYNC", "Next": "SyncJira"},
+        {"Variable": "$.next", "StringEquals": "DEPLOY", "Next": "StartDeployment"},
+        {"Variable": "$.next", "StringEquals": "VERIFY", "Next": "VerifyDeployment"},
+        {"Variable": "$.next", "StringEquals": "DONE", "Next": "Done"}
+      ],
+      "Default": "UnknownStep"
+    },
+    "WaitForChange": {
+      "Comment": "Sleeps until a person acts, or until the timer ends.",
+      "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken", "TimeoutSecondsPath": "$.seconds",
+      "Parameters": {"FunctionName": "${EngineFunctionArn}", "Payload": {"step": "wait", "token.$": "$$.Task.Token", "launch_id.$": "$$.Execution.Input.launch_id"}},
+      "Catch": [{"ErrorEquals": ["States.Timeout"], "Next": "Tick"}, {"ErrorEquals": ["States.ALL"], "Next": "PauseBeforeTick"}],
+      "Next": "Tick"
+    },
+    "StartAssessment": {
+      "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${ReleaseFunctionArn}", "Payload": {"step": "assess", "commit.$": "$.commit", "launch_id.$": "$$.Execution.Input.launch_id"}},
+      "Retry": [{"ErrorEquals": ["States.ALL"], "IntervalSeconds": 10, "MaxAttempts": 3, "BackoffRate": 2}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "GitHubProblem"}],
+      "Next": "Tick"
+    },
+    "ReadDocuments": {
+      "Type": "Map", "ItemsPath": "$.documents", "MaxConcurrency": 3, "ResultPath": "$.results",
+      "ItemSelector": {"document.$": "$$.Map.Item.Value"},
+      "ItemProcessor": {"ProcessorConfig": {"Mode": "INLINE"}, "StartAt": "ReadOne", "States": {
+        "ReadOne": {
+          "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke", "OutputPath": "$.Payload",
+          "Parameters": {"FunctionName": "${ReaderFunctionArn}", "Payload.$": "$"},
+          "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "ReadFailed"}], "End": true
+        },
+        "ReadFailed": {"Type": "Pass", "Parameters": {"document.$": "$.document", "result": {"ok": false, "error": "the reader stopped unexpectedly"}}, "End": true}
+      }},
+      "Next": "SaveReadings"
+    },
+    "SaveReadings": {
+      "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${EngineFunctionArn}", "Payload": {"step": "save_readings", "results.$": "$.results", "launch_id.$": "$$.Execution.Input.launch_id"}},
+      "Retry": [{"ErrorEquals": ["States.ALL"], "IntervalSeconds": 5, "MaxAttempts": 3, "BackoffRate": 2}],
+      "Next": "Tick"
+    },
+    "SyncJira": {
+      "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${JiraFunctionArn}", "Payload": {"launch_id.$": "$$.Execution.Input.launch_id"}},
+      "Retry": [{"ErrorEquals": ["States.ALL"], "IntervalSeconds": 10, "MaxAttempts": 3, "BackoffRate": 2}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "JiraProblem"}],
+      "Next": "Tick"
+    },
+    "StartDeployment": {
+      "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${ReleaseFunctionArn}", "Payload": {"step": "deploy", "launch_id.$": "$$.Execution.Input.launch_id"}},
+      "Retry": [{"ErrorEquals": ["States.ALL"], "IntervalSeconds": 10, "MaxAttempts": 3, "BackoffRate": 2}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "GitHubProblem"}],
+      "Next": "Tick"
+    },
+    "VerifyDeployment": {
+      "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke", "OutputPath": "$.Payload",
+      "Parameters": {"FunctionName": "${ReleaseFunctionArn}", "Payload": {"step": "verify", "launch_id.$": "$$.Execution.Input.launch_id"}},
+      "Retry": [{"ErrorEquals": ["States.ALL"], "IntervalSeconds": 10, "MaxAttempts": 3, "BackoffRate": 2}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "GitHubProblem"}],
+      "Next": "Finished"
+    },
+    "Finished": {"Type": "Choice", "Choices": [{"Variable": "$.finished", "BooleanEquals": true, "Next": "Tick"}], "Default": "PauseWhileDeploying"},
+    "PauseWhileDeploying": {"Type": "Wait", "Seconds": 60, "Next": "Tick"},
+    "JiraProblem": {
+      "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${EngineFunctionArn}", "Payload": {"step": "problem", "where": "Jira", "error.$": "$.error.Cause", "launch_id.$": "$$.Execution.Input.launch_id"}},
+      "Next": "PauseBeforeTick"
+    },
+    "GitHubProblem": {
+      "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${EngineFunctionArn}", "Payload": {"step": "problem", "where": "GitHub", "error.$": "$.error.Cause", "launch_id.$": "$$.Execution.Input.launch_id"}},
+      "Next": "PauseBeforeTick"
+    },
+    "TickProblem": {
+      "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${EngineFunctionArn}", "Payload": {"step": "problem", "where": "The workflow", "error.$": "$.error.Cause", "launch_id.$": "$$.Execution.Input.launch_id"}},
+      "Next": "PauseBeforeTick"
+    },
+    "PauseBeforeTick": {"Type": "Wait", "Seconds": 900, "Next": "Tick"},
+    "UnknownStep": {"Type": "Fail", "Error": "UnknownStep", "Cause": "Tick named a step this workflow does not have."},
+    "Done": {"Type": "Succeed"}
+  }
+}

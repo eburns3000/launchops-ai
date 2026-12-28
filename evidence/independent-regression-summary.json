@@ -1,0 +1,40 @@
+{
+  "label": "Local simulation, Python 3.12; AWS/Jira/GitHub/Claude mocked",
+  "tests_collected": 134,
+  "tests_passed": 134,
+  "original_suite": 116,
+  "added_regressions": 18,
+  "shards": [
+    {
+      "count": 22,
+      "result": "pass",
+      "pytest_output": "......................                                                   [100%]\n22 passed, 1 warning in 25.96s\n"
+    },
+    {
+      "count": 23,
+      "result": "pass",
+      "pytest_output": ".......................                                                  [100%]\n23 passed, 1 warning in 27.02s\n"
+    },
+    {
+      "count": 22,
+      "result": "pass",
+      "pytest_output": "......................                                                   [100%]\n22 passed, 1 warning in 26.78s\n"
+    },
+    {
+      "count": 22,
+      "result": "pass",
+      "pytest_output": "......................                                                   [100%]\n22 passed, 1 warning in 27.53s\n"
+    },
+    {
+      "count": 22,
+      "result": "pass",
+      "pytest_output": "......................                                                   [100%]\n22 passed, 1 warning in 27.76s\n"
+    },
+    {
+      "count": 23,
+      "result": "pass",
+      "pytest_output": ".......................                                                  [100%]\n23 passed, 1 warning in 31.69s\n"
+    }
+  ],
+  "live_integration_tests": 0
+}

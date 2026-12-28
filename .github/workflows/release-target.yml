@@ -1,0 +1,53 @@
+name: Release an approved version
+run-name: 'Release ${{ inputs.launch_id }} ${{ inputs.commit }}'
+on:
+  workflow_dispatch:
+    inputs:
+      launch_id: {required: true, type: string}
+      repo: {required: true, type: string}
+      commit: {required: true, type: string}
+permissions: {contents: read, id-token: write}
+concurrency: release-target
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    env: {LAUNCH: '${{ inputs.launch_id }}', TARGET: '${{ inputs.repo }}', COMMIT: '${{ inputs.commit }}', ACCOUNT: '${{ vars.AWS_ACCOUNT_ID }}', AWS_REGION: us-east-1, AWS_PAGER: ''}
+    steps:
+      - name: Validate candidate identity
+        run: '[[ "$LAUNCH" =~ ^L[0-9a-f]{12}$ && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$TARGET" == "eburns3000/SentinelOps" ]]'
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {repository: eburns3000/SentinelOps, ref: '${{ inputs.commit }}', path: target, persist-credentials: false}
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with: {role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/launchops-release-caller', aws-region: us-east-1}
+      - name: Redeem and promote the exact assessed artifact
+        run: |
+          [[ "$(git -C target rev-parse HEAD)" == "$COMMIT" ]]
+          jq -n --arg l "$LAUNCH" --arg c "$COMMIT" --arg r "$TARGET" --arg i "$GITHUB_RUN_ID" '{launch_id:$l,commit:$c,repo:$r,run_id:$i}' > /tmp/in.json
+          aws lambda invoke --function-name launchops-redeem --cli-binary-format raw-in-base64-out --payload file:///tmp/in.json /tmp/r.json >/dev/null
+          [[ "$(jq -r .ok /tmp/r.json)" == true && "$(jq -r .audit_intact /tmp/r.json)" == true ]] || { echo "LaunchOps refused release"; exit 1; }
+          for k in id key token; do echo "::add-mask::$(jq -r .credentials.$k /tmp/r.json)"; done
+          AWS_ACCESS_KEY_ID=$(jq -r .credentials.id /tmp/r.json); AWS_SECRET_ACCESS_KEY=$(jq -r .credentials.key /tmp/r.json); AWS_SESSION_TOKEN=$(jq -r .credentials.token /tmp/r.json)
+          export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+          STACK=$(jq -r .stack /tmp/r.json); ARTIFACT=$(jq -r .artifact_sha256 /tmp/r.json); APPROVED=$(jq -r .deployment_contract_sha256 /tmp/r.json)
+          [[ "$STACK" == "sentinelops-test" && "$ARTIFACT" =~ ^[0-9a-f]{64}$ && "$APPROVED" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$(jq -c .config /tmp/r.json)" == '{}' ]]
+          out() { aws cloudformation describe-stacks --stack-name launchops --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          POOL=$(out AssessPoolId); CLIENT=$(out AssessClientId)
+          ISSUER="https://cognito-idp.$AWS_REGION.amazonaws.com/$POOL"
+          KEY="launchops-sentinelops-test-anthropic-api-key"
+          BOUNDARY="arn:aws:iam::$ACCOUNT:policy/launchops-target-boundary"
+          CONTRACT=$(jq -cnS --arg issuer "$ISSUER" --arg client "$CLIENT" --arg key "$KEY" --arg boundary "$BOUNDARY" '{stage:"staging",issuer:$issuer,audience:$client,key_parameter:$key,boundary:$boundary}' | sha256sum | cut -d' ' -f1)
+          [[ "$CONTRACT" == "$APPROVED" ]] || { echo "Deployment configuration changed after assessment"; exit 1; }
+          aws s3 cp --quiet "s3://launchops-artifacts-$ACCOUNT/assess/$LAUNCH/$COMMIT/$ARTIFACT.tgz" /tmp/backend.tgz
+          [[ "$(sha256sum /tmp/backend.tgz | cut -d' ' -f1)" == "$ARTIFACT" ]] || { echo "Artifact digest mismatch"; exit 1; }
+          rm -rf target/backend/dist target/backend/node_modules
+          python3 -c 'import tarfile; t=tarfile.open("/tmp/backend.tgz"); t.extractall("target/backend", filter="data")'
+          echo "Approved artifact: $ARTIFACT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Audit log head at redemption: $(jq -r .audit_head /tmp/r.json)" >> "$GITHUB_STEP_SUMMARY"
+          rm /tmp/r.json
+          aws cloudformation package --template-file target/template.yaml --s3-bucket "launchops-artifacts-$ACCOUNT" --s3-prefix release --output-template-file /tmp/p.yaml >/dev/null
+          aws cloudformation deploy --stack-name "$STACK" --template-file /tmp/p.yaml --capabilities CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND --role-arn "arn:aws:iam::$ACCOUNT:role/launchops-target-exec" \
+            --no-fail-on-empty-changeset --parameter-overrides Stage=staging "NamePrefix=$STACK" "JwtIssuer=$ISSUER" "JwtAudience=$CLIENT" "CommitSha=$COMMIT" "AnthropicKeyParameter=$KEY" "PermissionsBoundaryArn=$BOUNDARY"
