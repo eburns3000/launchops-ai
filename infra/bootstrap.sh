@@ -20,4 +20,4 @@ echo "GitHub names allowed: $new and $old"; echo "Dedicated sandbox asserted; li
 read -rp "Create the setup stack now? [y/N] " yes; [[ "$yes" == [yY] ]] || { echo "Nothing was created."; exit 0; }
 aws cloudformation deploy --stack-name launchops-bootstrap --template-file bootstrap.yaml --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset \
   --parameter-overrides "GitHubSubjectPrefixes=$new,$old" "LiveApiId=$live" "ExistingProvider=$provider"
-echo "Done. Next: add the three secret values in Secrets Manager (see docs/setup.md)."
+echo "Done. Next: run launchops-ai/infra/add-secrets.sh"
