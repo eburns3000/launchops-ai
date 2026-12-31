@@ -36,7 +36,7 @@ In the `launchops-ai` repository settings:
 ## 5. Deploy
 Actions > Deploy LaunchOps > Run workflow, leaving "Enable test-only deployment" unticked. The summary shows the address. Confirm the alert email AWS sends you.
 
-If it fails with "Your account must be verified", AWS is holding back CloudFront on a new account. Open an account support case and ask them to verify the account for CloudFront.
+If it fails with "Your account must be verified", AWS is holding back CloudFront on a new account. Open an account support case and ask them to verify the account for CloudFront. Then delete the failed `launchops` stack in CloudFormation and run the workflow again.
 
 ## 6. Add people
 In Cognito, open `launchops-users` and create each user with a verified email. Set `custom:github_login` to their real GitHub name and add them to one group: `tpm`, `technical_approver` or `business_approver`. **Approvers need a GitHub account**, even if they don't code. Without one, their approval is refused.

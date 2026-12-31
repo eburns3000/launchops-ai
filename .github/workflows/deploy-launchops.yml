@@ -27,6 +27,10 @@ jobs:
           aws cloudformation deploy --stack-name launchops --template-file /tmp/packaged.yaml --s3-bucket "launchops-artifacts-$ACCOUNT" --s3-prefix launchops \
             --capabilities CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND --role-arn "arn:aws:iam::$ACCOUNT:role/launchops-ci-exec" --no-fail-on-empty-changeset \
             --parameter-overrides "NotificationEmail=$EMAIL" "JiraBaseUrl=$JIRA" "LaunchOpsRepo=$GITHUB_REPOSITORY" "ReleaseEnabled=$ENABLE_RELEASE"
+      - name: Show why it failed
+        if: failure()
+        run: |
+          { echo '### What AWS refused'; aws cloudformation describe-stack-events --stack-name launchops --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" --output text | grep -v 'cancelled' | tail -5; } >> "$GITHUB_STEP_SUMMARY" || true
       - name: Publish the website
         run: |
           aws cloudformation describe-stacks --stack-name launchops --query 'Stacks[0].Outputs' > /tmp/out.json
