@@ -30,7 +30,7 @@ jobs:
       - name: Show why it failed
         if: failure()
         run: |
-          { echo '### What AWS refused'; aws cloudformation describe-stack-events --stack-name launchops --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" --output text | grep -v 'cancelled' | tail -5; } >> "$GITHUB_STEP_SUMMARY" || true
+          { echo '### What AWS refused'; aws cloudformation describe-stack-events --stack-name launchops --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" --output text | grep -v 'cancelled' | tail -8; } | tee -a "$GITHUB_STEP_SUMMARY" || true
       - name: Publish the website
         run: |
           aws cloudformation describe-stacks --stack-name launchops --query 'Stacks[0].Outputs' > /tmp/out.json
